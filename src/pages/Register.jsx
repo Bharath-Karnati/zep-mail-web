@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Eye, EyeOff, UserPlus, Camera } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
+import { registerUserApi } from "../services/api";
 import "./Register.css";
 
 const DOMAIN = "zepmail.com";
@@ -14,24 +15,21 @@ function Register() {
     confirmPassword: "",
   });
 
-  const navigate = useNavigate();
-
-  const [profileImage, setProfileImage] = useState(null); // Base64 preview & storage
-  const [profileFile, setProfileFile] = useState(null);   // Raw File for Java multipart API
+  const [profileImage, setProfileImage] = useState(null);
+  const [profileFile, setProfileFile] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData({
-      ...formData,
-      [name]: value,
-    });
-  };
+  const navigate = useNavigate();
 
-  // Strict JPG validation + Base64 conversion
-  const handleImageChange = (e) => {
+  function handleChange(e) {
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value }));
+  }
+
+  function handleImageChange(e) {
     const file = e.target.files[0];
     if (!file) return;
 
@@ -53,16 +51,16 @@ function Register() {
     setProfileFile(file);
     setMessage("");
 
-    // Convert to Base64 so Dashboard keeps the image even after page refresh
     const reader = new FileReader();
     reader.onloadend = () => {
       setProfileImage(reader.result);
     };
     reader.readAsDataURL(file);
-  };
+  }
 
-  const handleSubmit = (e) => {
+  async function handleSubmit(e) {
     e.preventDefault();
+    setMessage("");
 
     const cleanUser = formData.username
       .trim()
@@ -74,36 +72,41 @@ function Register() {
       setMessage("Username must be at least 3 valid characters.");
       return;
     }
-
     if (formData.password !== formData.confirmPassword) {
       setMessage("Passwords do not match!");
       return;
     }
-
     if (formData.password.length < 8) {
       setMessage("Password must contain at least 8 characters.");
       return;
     }
 
     const fullEmail = `${cleanUser}@${DOMAIN}`;
+    setLoading(true);
 
-    // Save registered user (including Base64 JPG) for Dashboard display
-    const userPayload = {
-      name: formData.fullName.trim(),
-      email: fullEmail,
-      image: profileImage,
-    };
-    sessionStorage.setItem("userProfile", JSON.stringify(userPayload));
+    try {
+      const data = await registerUserApi({
+        fullName: formData.fullName.trim(),
+        email: fullEmail,
+        password: formData.password,
+        profileFile,
+      });
 
-    // When connecting Java Spring Boot API later, send FormData:
-    // const payload = new FormData();
-    // payload.append("fullName", userPayload.name);
-    // payload.append("email", userPayload.email);
-    // payload.append("password", formData.password);
-    // if (profileFile) payload.append("profileImage", profileFile);
+      const userProfile = {
+        name: formData.fullName.trim(),
+        email: fullEmail,
+        image: data.image || profileImage || null,
+      };
 
-    navigate("/dashboard");
-  };
+      sessionStorage.setItem("authToken", data.token || "dummy-token-456");
+      sessionStorage.setItem("userProfile", JSON.stringify(userProfile));
+      navigate("/dashboard");
+    } catch (err) {
+      setMessage(err.message || "Registration failed. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   const initials = formData.fullName
     .trim()
@@ -126,7 +129,6 @@ function Register() {
         </div>
 
         <form onSubmit={handleSubmit}>
-          {/* Profile Picture (JPG Only) */}
           <div className="profile-upload">
             <label htmlFor="profileImage" className="avatar-label">
               {profileImage ? (
@@ -146,11 +148,9 @@ function Register() {
               onChange={handleImageChange}
               hidden
             />
-
             <p>Upload profile picture (JPG only, max 2 MB)</p>
           </div>
 
-          {/* Full Name */}
           <div className="form-group">
             <label>Full Name</label>
             <input
@@ -163,7 +163,6 @@ function Register() {
             />
           </div>
 
-          {/* Locked Domain Email Input */}
           <div className="form-group">
             <label>Email Address</label>
             <div className="register-domain-group">
@@ -179,7 +178,6 @@ function Register() {
             </div>
           </div>
 
-          {/* Password */}
           <div className="form-group">
             <label>Password</label>
             <div className="password-field">
@@ -201,7 +199,6 @@ function Register() {
             </div>
           </div>
 
-          {/* Confirm Password */}
           <div className="form-group">
             <label>Confirm Password</label>
             <div className="password-field">
@@ -225,8 +222,8 @@ function Register() {
 
           {message && <p className="register-message">{message}</p>}
 
-          <button type="submit" className="register-button">
-            Create Account
+          <button type="submit" className="register-button" disabled={loading}>
+            {loading ? "Creating Account..." : "Create Account"}
           </button>
         </form>
 

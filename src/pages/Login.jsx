@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
+import { loginUserApi } from "../services/api";
 import "./Login.css";
 
 const DOMAIN = "zepmail.com";
@@ -9,40 +10,46 @@ function Login() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
 
   const navigate = useNavigate();
 
-  const handleSubmit = (e) => {
+  async function handleSubmit(e) {
     e.preventDefault();
+    setMessage("");
 
-    // Strip @zepmail.com if user accidentally types the full address
     const cleanUser = username.trim().toLowerCase().replace(`@${DOMAIN}`, "");
-
     if (!cleanUser || !password) {
       setMessage("Please enter your username and password.");
       return;
     }
 
     const fullEmail = `${cleanUser}@${DOMAIN}`;
+    setLoading(true);
 
-    // Save session details so Dashboard displays the logged-in user
-    const existingProfile = JSON.parse(sessionStorage.getItem("userProfile")) || {};
-    sessionStorage.setItem(
-      "userProfile",
-      JSON.stringify({
+    try {
+      const data = await loginUserApi(fullEmail, password);
+
+      const saved = JSON.parse(sessionStorage.getItem("userProfile")) || {};
+      const userProfile = {
         name:
-          existingProfile.email === fullEmail && existingProfile.name
-            ? existingProfile.name
+          saved.email === fullEmail && saved.name
+            ? saved.name
             : cleanUser.charAt(0).toUpperCase() + cleanUser.slice(1),
         email: fullEmail,
-        image: existingProfile.email === fullEmail ? existingProfile.image : null,
-      })
-    );
+        image: saved.email === fullEmail ? saved.image : data.image || null,
+      };
 
-    // Later, replace this with your Java Spring Boot API call: POST /api/auth/login
-    navigate("/dashboard");
-  };
+      sessionStorage.setItem("authToken", data.token || "dummy-token-123");
+      sessionStorage.setItem("userProfile", JSON.stringify(userProfile));
+      navigate("/dashboard");
+    } catch (err) {
+      setMessage(err.message || "Login failed. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   return (
     <div className="login-page">
@@ -93,7 +100,6 @@ function Login() {
               </button>
             </div>
 
-            {/* Moved below the password field */}
             <div className="forgot-password-below">
               <Link to="/forgot-password">Forgot Password?</Link>
             </div>
@@ -101,8 +107,8 @@ function Login() {
 
           {message && <p className="login-error">{message}</p>}
 
-          <button type="submit" className="login-button">
-            Sign In
+          <button type="submit" className="login-button" disabled={loading}>
+            {loading ? "Signing In..." : "Sign In"}
           </button>
         </form>
 
