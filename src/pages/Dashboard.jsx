@@ -22,16 +22,25 @@ function Dashboard() {
 
   const handleImage = (e, type) => {
     const file = e.target.files[0];
+    if (!file) return;
 
-    if (file && file.type.startsWith("image/")) {
-      const imageUrl = URL.createObjectURL(file);
-
-      if (type === "profile") {
-        setUser({ ...user, image: imageUrl });
-      } else {
-        setCover(imageUrl);
-      }
+    if (file.type !== "image/jpeg") {
+      alert("Please upload a JPG / JPEG image only.");
+      return;
     }
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const base64Img = reader.result;
+      if (type === "profile") {
+        const updatedUser = { ...user, image: base64Img };
+        setUser(updatedUser);
+        sessionStorage.setItem("userProfile", JSON.stringify(updatedUser));
+      } else {
+        setCover(base64Img);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleSave = (e) => {

@@ -177,3 +177,38 @@
     padding: 25px 20px;
   }
 }
+
+/* Locked @zepmail.com input group */
+.register-domain-group {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid #d8deea;
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+.register-domain-group:focus-within {
+  border-color: #315efb;
+  box-shadow: 0 0 0 3px rgba(49, 94, 251, 0.1);
+}
+
+.register-domain-group input {
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  flex: 1;
+  min-width: 0;
+}
+
+.register-domain-tag {
+  display: flex;
+  align-items: center;
+  background: #f3f6fc;
+  color: #475467;
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 0 14px;
+  border-left: 1px solid #d8deea;
+  user-select: none;
+}
+

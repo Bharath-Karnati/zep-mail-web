@@ -144,3 +144,39 @@
     padding: 28px 22px;
   }
 }
+
+
+/* Locked domain badge inside input */
+.domain-locked-group {
+  padding-right: 0;
+  overflow: hidden;
+}
+
+.domain-tag {
+  background: #f3f6fc;
+  color: #475467;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 13px 12px;
+  border-left: 1px solid #d8deea;
+  user-select: none;
+  white-space: nowrap;
+}
+
+/* Forgot password positioned below password input */
+.forgot-password-below {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.forgot-password-below a {
+  color: #315efb;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.forgot-password-below a:hover {
+  text-decoration: underline;
+}

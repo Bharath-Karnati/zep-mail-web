@@ -1,50 +1,79 @@
-
 import React, { useState } from "react";
 import { Eye, EyeOff, UserPlus, Camera } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import "./Register.css";
+
+const DOMAIN = "zepmail.com";
+const MAX_IMAGE_SIZE_MB = 2;
 
 function Register() {
   const [formData, setFormData] = useState({
     fullName: "",
-    email: "",
+    username: "",
     password: "",
     confirmPassword: "",
   });
 
-  const [profileImage, setProfileImage] = useState(null);
+  const navigate = useNavigate();
+
+  const [profileImage, setProfileImage] = useState(null); // Base64 preview & storage
+  const [profileFile, setProfileFile] = useState(null);   // Raw File for Java multipart API
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [message, setMessage] = useState("");
 
-  // Handle input changes
   const handleChange = (e) => {
     const { name, value } = e.target;
-
     setFormData({
       ...formData,
       [name]: value,
     });
   };
 
-  // Handle profile image upload
+  // Strict JPG validation + Base64 conversion
   const handleImageChange = (e) => {
     const file = e.target.files[0];
+    if (!file) return;
 
-    if (file) {
-      if (!file.type.startsWith("image/")) {
-        setMessage("Please select a valid image.");
-        return;
-      }
+    const isJpgMime = file.type === "image/jpeg";
+    const isJpgExt = /\.(jpg|jpeg)$/i.test(file.name);
 
-      setProfileImage(URL.createObjectURL(file));
-      setMessage("");
+    if (!isJpgMime || !isJpgExt) {
+      setMessage("Only JPG / JPEG images are allowed.");
+      e.target.value = "";
+      return;
     }
+
+    if (file.size > MAX_IMAGE_SIZE_MB * 1024 * 1024) {
+      setMessage(`Image must be smaller than ${MAX_IMAGE_SIZE_MB} MB.`);
+      e.target.value = "";
+      return;
+    }
+
+    setProfileFile(file);
+    setMessage("");
+
+    // Convert to Base64 so Dashboard keeps the image even after page refresh
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setProfileImage(reader.result);
+    };
+    reader.readAsDataURL(file);
   };
 
-  // Handle registration
   const handleSubmit = (e) => {
     e.preventDefault();
+
+    const cleanUser = formData.username
+      .trim()
+      .toLowerCase()
+      .replace(`@${DOMAIN}`, "")
+      .replace(/[^a-z0-9._-]/g, "");
+
+    if (cleanUser.length < 3) {
+      setMessage("Username must be at least 3 valid characters.");
+      return;
+    }
 
     if (formData.password !== formData.confirmPassword) {
       setMessage("Passwords do not match!");
@@ -56,11 +85,26 @@ function Register() {
       return;
     }
 
-    setMessage("Registration form submitted successfully!");
-    console.log("Registration Data:", formData);
+    const fullEmail = `${cleanUser}@${DOMAIN}`;
+
+    // Save registered user (including Base64 JPG) for Dashboard display
+    const userPayload = {
+      name: formData.fullName.trim(),
+      email: fullEmail,
+      image: profileImage,
+    };
+    sessionStorage.setItem("userProfile", JSON.stringify(userPayload));
+
+    // When connecting Java Spring Boot API later, send FormData:
+    // const payload = new FormData();
+    // payload.append("fullName", userPayload.name);
+    // payload.append("email", userPayload.email);
+    // payload.append("password", formData.password);
+    // if (profileFile) payload.append("profileImage", profileFile);
+
+    navigate("/dashboard");
   };
 
-  // Default avatar initials
   const initials = formData.fullName
     .trim()
     .split(" ")
@@ -73,27 +117,23 @@ function Register() {
   return (
     <div className="register-page">
       <div className="register-card">
-
         <div className="register-heading">
           <div className="register-icon">
             <UserPlus size={26} />
           </div>
-
           <h1>Create Account</h1>
-          <p>Register to get started with your account</p>
+          <p>Register your new @{DOMAIN} mailbox</p>
         </div>
 
         <form onSubmit={handleSubmit}>
-
-          {/* Profile Picture */}
+          {/* Profile Picture (JPG Only) */}
           <div className="profile-upload">
             <label htmlFor="profileImage" className="avatar-label">
               {profileImage ? (
-                <img src={profileImage} alt="Profile" />
+                <img src={profileImage} alt="Profile Preview" />
               ) : (
                 <span>{initials || "U"}</span>
               )}
-
               <div className="camera-icon">
                 <Camera size={16} />
               </div>
@@ -102,12 +142,12 @@ function Register() {
             <input
               type="file"
               id="profileImage"
-              accept="image/*"
+              accept=".jpg,.jpeg,image/jpeg"
               onChange={handleImageChange}
               hidden
             />
 
-            <p>Upload profile picture (optional)</p>
+            <p>Upload profile picture (JPG only, max 2 MB)</p>
           </div>
 
           {/* Full Name */}
@@ -123,23 +163,25 @@ function Register() {
             />
           </div>
 
-          {/* Email */}
+          {/* Locked Domain Email Input */}
           <div className="form-group">
             <label>Email Address</label>
-            <input
-              type="email"
-              name="email"
-              placeholder="Enter your email"
-              value={formData.email}
-              onChange={handleChange}
-              required
-            />
+            <div className="register-domain-group">
+              <input
+                type="text"
+                name="username"
+                placeholder="Choose username"
+                value={formData.username}
+                onChange={handleChange}
+                required
+              />
+              <span className="register-domain-tag">@{DOMAIN}</span>
+            </div>
           </div>
 
           {/* Password */}
           <div className="form-group">
             <label>Password</label>
-
             <div className="password-field">
               <input
                 type={showPassword ? "text" : "password"}
@@ -149,7 +191,6 @@ function Register() {
                 onChange={handleChange}
                 required
               />
-
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
@@ -163,7 +204,6 @@ function Register() {
           {/* Confirm Password */}
           <div className="form-group">
             <label>Confirm Password</label>
-
             <div className="password-field">
               <input
                 type={showConfirmPassword ? "text" : "password"}
@@ -173,37 +213,26 @@ function Register() {
                 onChange={handleChange}
                 required
               />
-
               <button
                 type="button"
-                onClick={() =>
-                  setShowConfirmPassword(!showConfirmPassword)
-                }
+                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                 className="eye-button"
               >
-                {showConfirmPassword ? (
-                  <EyeOff size={19} />
-                ) : (
-                  <Eye size={19} />
-                )}
+                {showConfirmPassword ? <EyeOff size={19} /> : <Eye size={19} />}
               </button>
             </div>
           </div>
 
-          {message && (
-            <p className="register-message">{message}</p>
-          )}
+          {message && <p className="register-message">{message}</p>}
 
           <button type="submit" className="register-button">
             Create Account
           </button>
-
         </form>
 
         <div className="login-link">
-          Already have an account? <a href="/login">Login</a>
+          Already have an account? <Link to="/login">Login</Link>
         </div>
-
       </div>
     </div>
   );
