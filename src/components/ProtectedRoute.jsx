@@ -1,12 +1,9 @@
-import React from "react";
 import { Navigate } from "react-router-dom";
+import { clearAuthSession, isAuthenticated } from "../utils/authStorage";
 
 function ProtectedRoute({ children }) {
-  const token = sessionStorage.getItem("authToken");
-  const profile = sessionStorage.getItem("userProfile");
-
-  // If no session token or profile exists, block access and send to /login
-  if (!token || !profile) {
+  if (!isAuthenticated()) {
+    clearAuthSession();
     return <Navigate to="/login" replace />;
   }
 

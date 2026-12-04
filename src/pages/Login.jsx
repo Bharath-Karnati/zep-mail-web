@@ -1,10 +1,14 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
-import { loginUserApi } from "../services/api";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import {
+  extractAuthToken,
+  extractUserProfile,
+  loginUserApi,
+} from "../services/api";
+import { getUserProfile, setAuthSession } from "../utils/authStorage";
+import { DOMAIN, parseZepmailUsername } from "../utils/validation";
 import "./Login.css";
-
-const DOMAIN = "zepmail.com";
 
 function Login() {
   const [username, setUsername] = useState("");
@@ -14,36 +18,50 @@ function Login() {
   const [message, setMessage] = useState("");
 
   const navigate = useNavigate();
+  const location = useLocation();
+  const routeNotice = location.state?.notice || "";
 
   async function handleSubmit(e) {
     e.preventDefault();
     setMessage("");
 
-    const cleanUser = username.trim().toLowerCase().replace(`@${DOMAIN}`, "");
-    if (!cleanUser || !password) {
-      setMessage("Please enter your username and password.");
+    const parsed = parseZepmailUsername(username);
+    if (parsed.error) {
+      setMessage(parsed.error);
       return;
     }
 
-    const fullEmail = `${cleanUser}@${DOMAIN}`;
-    setLoading(true);
+    if (!password) {
+      setMessage("Please enter your password.");
+      return;
+    }
 
+    const fullEmail = parsed.email;
+    const defaultName =
+      parsed.username.charAt(0).toUpperCase() + parsed.username.slice(1);
+
+    setLoading(true);
     try {
       const data = await loginUserApi(fullEmail, password);
+      const token = extractAuthToken(data);
 
-      const saved = JSON.parse(sessionStorage.getItem("userProfile")) || {};
-      const userProfile = {
-        name:
-          saved.email === fullEmail && saved.name
-            ? saved.name
-            : cleanUser.charAt(0).toUpperCase() + cleanUser.slice(1),
+      if (!token) {
+        throw new Error(
+          "Sign-in failed: authentication token missing from server response."
+        );
+      }
+
+      const cached = getUserProfile();
+      const sameAccount = cached?.email === fullEmail ? cached : null;
+      const userProfile = extractUserProfile(data, {
+        name: sameAccount?.name || defaultName,
         email: fullEmail,
-        image: saved.email === fullEmail ? saved.image : data.image || null,
-      };
+        image: sameAccount?.image || null,
+        cover: sameAccount?.cover || null,
+      });
 
-      sessionStorage.setItem("authToken", data.token || "dummy-token-123");
-      sessionStorage.setItem("userProfile", JSON.stringify(userProfile));
-      navigate("/dashboard");
+      setAuthSession(token, userProfile);
+      navigate("/dashboard", { replace: true });
     } catch (err) {
       setMessage(err.message || "Login failed. Please try again.");
     } finally {
@@ -62,15 +80,23 @@ function Login() {
           <p>Sign in to continue to your @{DOMAIN} account</p>
         </div>
 
+        {routeNotice && !message && (
+          <p className="login-success" role="status">
+            {routeNotice}
+          </p>
+        )}
+
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label>Email Address</label>
+            <label htmlFor="login-username">Email Address</label>
             <div className="login-input domain-locked-group">
-              <Mail size={18} />
+              <Mail size={18} aria-hidden="true" />
               <input
+                id="login-username"
                 type="text"
                 name="username"
                 placeholder="username"
+                autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 required
@@ -80,13 +106,15 @@ function Login() {
           </div>
 
           <div className="form-group">
-            <label>Password</label>
+            <label htmlFor="login-password">Password</label>
             <div className="login-input">
-              <LockKeyhole size={18} />
+              <LockKeyhole size={18} aria-hidden="true" />
               <input
+                id="login-password"
                 type={showPassword ? "text" : "password"}
                 name="password"
                 placeholder="Enter your password"
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -94,6 +122,7 @@ function Login() {
               <button
                 type="button"
                 className="login-eye"
+                aria-label={showPassword ? "Hide password" : "Show password"}
                 onClick={() => setShowPassword(!showPassword)}
               >
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -105,7 +134,11 @@ function Login() {
             </div>
           </div>
 
-          {message && <p className="login-error">{message}</p>}
+          {message && (
+            <p className="login-error" role="alert">
+              {message}
+            </p>
+          )}
 
           <button type="submit" className="login-button" disabled={loading}>
             {loading ? "Signing In..." : "Sign In"}

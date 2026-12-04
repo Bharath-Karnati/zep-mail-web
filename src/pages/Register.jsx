@@ -1,11 +1,21 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Eye, EyeOff, UserPlus, Camera } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import { registerUserApi } from "../services/api";
+import {
+  extractAuthToken,
+  extractUserProfile,
+  registerUserApi,
+} from "../services/api";
+import { setAuthSession } from "../utils/authStorage";
+import {
+  DOMAIN,
+  MAX_IMAGE_SIZE_MB,
+  getInitials,
+  parseZepmailUsername,
+  validateFullName,
+  validateJpgImage,
+} from "../utils/validation";
 import "./Register.css";
-
-const DOMAIN = "zepmail.com";
-const MAX_IMAGE_SIZE_MB = 2;
 
 function Register() {
   const [formData, setFormData] = useState({
@@ -30,20 +40,12 @@ function Register() {
   }
 
   function handleImageChange(e) {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
     if (!file) return;
 
-    const isJpgMime = file.type === "image/jpeg";
-    const isJpgExt = /\.(jpg|jpeg)$/i.test(file.name);
-
-    if (!isJpgMime || !isJpgExt) {
-      setMessage("Only JPG / JPEG images are allowed.");
-      e.target.value = "";
-      return;
-    }
-
-    if (file.size > MAX_IMAGE_SIZE_MB * 1024 * 1024) {
-      setMessage(`Image must be smaller than ${MAX_IMAGE_SIZE_MB} MB.`);
+    const validation = validateJpgImage(file, MAX_IMAGE_SIZE_MB);
+    if (!validation.valid) {
+      setMessage(validation.error);
       e.target.value = "";
       return;
     }
@@ -53,7 +55,12 @@ function Register() {
 
     const reader = new FileReader();
     reader.onloadend = () => {
-      setProfileImage(reader.result);
+      if (typeof reader.result === "string") {
+        setProfileImage(reader.result);
+      }
+    };
+    reader.onerror = () => {
+      setMessage("Unable to preview selected image.");
     };
     reader.readAsDataURL(file);
   }
@@ -62,45 +69,64 @@ function Register() {
     e.preventDefault();
     setMessage("");
 
-    const cleanUser = formData.username
-      .trim()
-      .toLowerCase()
-      .replace(`@${DOMAIN}`, "")
-      .replace(/[^a-z0-9._-]/g, "");
+    const nameCheck = validateFullName(formData.fullName);
+    if (nameCheck.error) {
+      setMessage(nameCheck.error);
+      return;
+    }
 
-    if (cleanUser.length < 3) {
-      setMessage("Username must be at least 3 valid characters.");
+    const parsed = parseZepmailUsername(formData.username, { strict: true });
+    if (parsed.error) {
+      setMessage(parsed.error);
       return;
     }
-    if (formData.password !== formData.confirmPassword) {
-      setMessage("Passwords do not match!");
+
+    if (!formData.password.trim()) {
+      setMessage("Password cannot be blank.");
       return;
     }
+
     if (formData.password.length < 8) {
       setMessage("Password must contain at least 8 characters.");
       return;
     }
 
-    const fullEmail = `${cleanUser}@${DOMAIN}`;
+    if (formData.password !== formData.confirmPassword) {
+      setMessage("Passwords do not match!");
+      return;
+    }
+
+    const fullEmail = parsed.email;
     setLoading(true);
 
     try {
       const data = await registerUserApi({
-        fullName: formData.fullName.trim(),
+        fullName: nameCheck.value,
         email: fullEmail,
         password: formData.password,
         profileFile,
       });
 
-      const userProfile = {
-        name: formData.fullName.trim(),
-        email: fullEmail,
-        image: data.image || profileImage || null,
-      };
+      const token = extractAuthToken(data);
+      if (token) {
+        const userProfile = extractUserProfile(data, {
+          name: nameCheck.value,
+          email: fullEmail,
+          image: profileImage || null,
+          cover: null,
+        });
 
-      sessionStorage.setItem("authToken", data.token || "dummy-token-456");
-      sessionStorage.setItem("userProfile", JSON.stringify(userProfile));
-      navigate("/dashboard");
+        setAuthSession(token, userProfile);
+        navigate("/dashboard", { replace: true });
+      } else {
+        navigate("/login", {
+          replace: true,
+          state: {
+            notice:
+              data?.message || "Account created successfully! Please sign in.",
+          },
+        });
+      }
     } catch (err) {
       setMessage(err.message || "Registration failed. Please try again.");
     } finally {
@@ -108,14 +134,7 @@ function Register() {
     }
   }
 
-  const initials = formData.fullName
-    .trim()
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => word[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+  const initials = getInitials(formData.fullName);
 
   return (
     <div className="register-page">
@@ -130,13 +149,17 @@ function Register() {
 
         <form onSubmit={handleSubmit}>
           <div className="profile-upload">
-            <label htmlFor="profileImage" className="avatar-label">
+            <label
+              htmlFor="profileImage"
+              className="avatar-label"
+              aria-label="Upload profile picture"
+            >
               {profileImage ? (
                 <img src={profileImage} alt="Profile Preview" />
               ) : (
                 <span>{initials || "U"}</span>
               )}
-              <div className="camera-icon">
+              <div className="camera-icon" aria-hidden="true">
                 <Camera size={16} />
               </div>
             </label>
@@ -148,15 +171,17 @@ function Register() {
               onChange={handleImageChange}
               hidden
             />
-            <p>Upload profile picture (JPG only, max 2 MB)</p>
+            <p>Upload profile picture (JPG only, max {MAX_IMAGE_SIZE_MB} MB)</p>
           </div>
 
           <div className="form-group">
-            <label>Full Name</label>
+            <label htmlFor="register-fullname">Full Name</label>
             <input
+              id="register-fullname"
               type="text"
               name="fullName"
               placeholder="Enter your full name"
+              autoComplete="name"
               value={formData.fullName}
               onChange={handleChange}
               required
@@ -164,12 +189,14 @@ function Register() {
           </div>
 
           <div className="form-group">
-            <label>Email Address</label>
+            <label htmlFor="register-username">Email Address</label>
             <div className="register-domain-group">
               <input
+                id="register-username"
                 type="text"
                 name="username"
                 placeholder="Choose username"
+                autoComplete="username"
                 value={formData.username}
                 onChange={handleChange}
                 required
@@ -179,12 +206,14 @@ function Register() {
           </div>
 
           <div className="form-group">
-            <label>Password</label>
+            <label htmlFor="register-password">Password</label>
             <div className="password-field">
               <input
+                id="register-password"
                 type={showPassword ? "text" : "password"}
                 name="password"
                 placeholder="Create a password"
+                autoComplete="new-password"
                 value={formData.password}
                 onChange={handleChange}
                 required
@@ -193,6 +222,7 @@ function Register() {
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="eye-button"
+                aria-label={showPassword ? "Hide password" : "Show password"}
               >
                 {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
               </button>
@@ -200,12 +230,14 @@ function Register() {
           </div>
 
           <div className="form-group">
-            <label>Confirm Password</label>
+            <label htmlFor="register-confirm-password">Confirm Password</label>
             <div className="password-field">
               <input
+                id="register-confirm-password"
                 type={showConfirmPassword ? "text" : "password"}
                 name="confirmPassword"
                 placeholder="Confirm your password"
+                autoComplete="new-password"
                 value={formData.confirmPassword}
                 onChange={handleChange}
                 required
@@ -214,13 +246,22 @@ function Register() {
                 type="button"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                 className="eye-button"
+                aria-label={
+                  showConfirmPassword
+                    ? "Hide confirm password"
+                    : "Show confirm password"
+                }
               >
                 {showConfirmPassword ? <EyeOff size={19} /> : <Eye size={19} />}
               </button>
             </div>
           </div>
 
-          {message && <p className="register-message">{message}</p>}
+          {message && (
+            <p className="register-message" role="alert">
+              {message}
+            </p>
+          )}
 
           <button type="submit" className="register-button" disabled={loading}>
             {loading ? "Creating Account..." : "Create Account"}

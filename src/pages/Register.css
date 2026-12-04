@@ -81,6 +81,9 @@
   color: white;
   padding: 6px;
   border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .profile-upload p {
@@ -89,11 +92,11 @@
   margin-top: 8px;
 }
 
-.form-group {
+.register-card .form-group {
   margin-bottom: 18px;
 }
 
-.form-group label {
+.register-card .form-group label {
   display: block;
   font-size: 14px;
   font-weight: 600;
@@ -101,7 +104,7 @@
   margin-bottom: 8px;
 }
 
-.form-group input {
+.register-card .form-group input {
   width: 100%;
   padding: 12px;
   border: 1px solid #d8deea;
@@ -111,7 +114,7 @@
   box-sizing: border-box;
 }
 
-.form-group input:focus {
+.register-card .form-group input:focus {
   border-color: #315efb;
   box-shadow: 0 0 0 3px rgba(49, 94, 251, 0.1);
 }
@@ -149,8 +152,13 @@
   margin-top: 8px;
 }
 
-.register-button:hover {
+.register-button:hover:not(:disabled) {
   background: #244bd1;
+}
+
+.register-button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .register-message {
