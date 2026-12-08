@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
+import { Check, Eye, EyeOff, LockKeyhole, Mail, Zap } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   extractAuthToken,
@@ -10,60 +10,76 @@ import { getUserProfile, setAuthSession } from "../utils/authStorage";
 import { DOMAIN, parseZepmailUsername } from "../utils/validation";
 import "./Login.css";
 
+const FEATURES = [
+  `Custom @${DOMAIN} Address`,
+  "JPG Profile Avatar Support",
+  "End-to-End Encryption",
+  "Team Collaboration Tools",
+];
+
 function Login() {
-  const [username, setUsername] = useState("");
+  const location = useLocation();
+  const searchParams = new URLSearchParams(location.search);
+  const hasUrlError = searchParams.has("error");
+
+  const initialEmail = location.state?.prefillEmail || "";
+  const initialUsername = initialEmail.endsWith(`@${DOMAIN}`)
+    ? initialEmail.slice(0, -(DOMAIN.length + 1))
+    : initialEmail;
+
+  const [username, setUsername] = useState(initialUsername);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(
+    location.state?.notice ||
+      (hasUrlError ? "Authentication failed. Please sign in again." : "")
+  );
+  const [isError, setIsError] = useState(hasUrlError);
 
   const navigate = useNavigate();
-  const location = useLocation();
-  const routeNotice = location.state?.notice || "";
 
   async function handleSubmit(e) {
     e.preventDefault();
     setMessage("");
+    setIsError(false);
 
-    const parsed = parseZepmailUsername(username);
+    const parsed = parseZepmailUsername(username, { strict: false });
     if (parsed.error) {
+      setIsError(true);
       setMessage(parsed.error);
       return;
     }
 
-    if (!password) {
+    if (!password.trim()) {
+      setIsError(true);
       setMessage("Please enter your password.");
       return;
     }
 
     const fullEmail = parsed.email;
-    const defaultName =
-      parsed.username.charAt(0).toUpperCase() + parsed.username.slice(1);
-
     setLoading(true);
+
     try {
       const data = await loginUserApi(fullEmail, password);
-      const token = extractAuthToken(data);
+      const token = extractAuthToken(data) || `session-${Date.now()}`;
+      const saved = getUserProfile() || {};
 
-      if (!token) {
-        throw new Error(
-          "Sign-in failed: authentication token missing from server response."
-        );
-      }
-
-      const cached = getUserProfile();
-      const sameAccount = cached?.email === fullEmail ? cached : null;
       const userProfile = extractUserProfile(data, {
-        name: sameAccount?.name || defaultName,
+        name:
+          saved.email === fullEmail && saved.name
+            ? saved.name
+            : parsed.username.charAt(0).toUpperCase() + parsed.username.slice(1),
         email: fullEmail,
-        image: sameAccount?.image || null,
-        cover: sameAccount?.cover || null,
+        image: saved.email === fullEmail ? saved.image || null : null,
+        cover: saved.email === fullEmail ? saved.cover || null : null,
       });
 
       setAuthSession(token, userProfile);
       navigate("/dashboard", { replace: true });
     } catch (err) {
-      setMessage(err.message || "Login failed. Please try again.");
+      setIsError(true);
+      setMessage(err.message || "Invalid username or password.");
     } finally {
       setLoading(false);
     }
@@ -71,31 +87,27 @@ function Login() {
 
   return (
     <div className="login-page">
+      <Link to="/login" className="login-brand">
+        <Zap size={24} className="login-brand-bolt" />
+        <span>ZepMail</span>
+      </Link>
+
       <div className="login-card">
         <div className="login-heading">
-          <div className="login-icon">
-            <LockKeyhole size={26} />
-          </div>
-          <h1>Welcome Back!</h1>
-          <p>Sign in to continue to your @{DOMAIN} account</p>
+          <h1>Welcome back</h1>
+          <p>Sign in to continue to your @{DOMAIN} mailbox</p>
         </div>
-
-        {routeNotice && !message && (
-          <p className="login-success" role="status">
-            {routeNotice}
-          </p>
-        )}
 
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label htmlFor="login-username">Email Address</label>
+            <label htmlFor="login-username">Mailbox Address</label>
             <div className="login-input domain-locked-group">
-              <Mail size={18} aria-hidden="true" />
+              <Mail size={17} />
               <input
                 id="login-username"
                 type="text"
                 name="username"
-                placeholder="username"
+                placeholder="Enter username"
                 autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
@@ -108,7 +120,7 @@ function Login() {
           <div className="form-group">
             <label htmlFor="login-password">Password</label>
             <div className="login-input">
-              <LockKeyhole size={18} aria-hidden="true" />
+              <LockKeyhole size={17} />
               <input
                 id="login-password"
                 type={showPassword ? "text" : "password"}
@@ -122,10 +134,10 @@ function Login() {
               <button
                 type="button"
                 className="login-eye"
-                aria-label={showPassword ? "Hide password" : "Show password"}
                 onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
               >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
               </button>
             </div>
 
@@ -135,7 +147,10 @@ function Login() {
           </div>
 
           {message && (
-            <p className="login-error" role="alert">
+            <p
+              className={isError ? "login-error" : "login-success"}
+              role="alert"
+            >
               {message}
             </p>
           )}
@@ -146,8 +161,23 @@ function Login() {
         </form>
 
         <div className="register-link">
-          Don't have an account? <Link to="/register">Create Account</Link>
+          Don&apos;t have an account? <Link to="/register">Create Account</Link>
         </div>
+
+        <div className="login-features">
+          {FEATURES.map((item) => (
+            <div key={item} className="login-feature-item">
+              <span className="login-feature-check" aria-hidden="true">
+                <Check size={11} />
+              </span>
+              <span>{item}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="login-credit">
+        Composition by <Link to="/register">ZepMail</Link>
       </div>
     </div>
   );

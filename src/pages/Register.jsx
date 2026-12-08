@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Eye, EyeOff, UserPlus, Camera } from "lucide-react";
+import { Camera, Check, Eye, EyeOff, Zap } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   extractAuthToken,
@@ -10,12 +10,18 @@ import { setAuthSession } from "../utils/authStorage";
 import {
   DOMAIN,
   MAX_IMAGE_SIZE_MB,
-  getInitials,
   parseZepmailUsername,
   validateFullName,
   validateJpgImage,
 } from "../utils/validation";
 import "./Register.css";
+
+const FEATURES = [
+  `Custom @${DOMAIN} Address`,
+  "JPG Profile Avatar Support",
+  "End-to-End Encryption",
+  "Team Collaboration Tools",
+];
 
 function Register() {
   const [formData, setFormData] = useState({
@@ -104,6 +110,7 @@ function Register() {
         fullName: nameCheck.value,
         email: fullEmail,
         password: formData.password,
+        confirmPassword: formData.confirmPassword,
         profileFile,
       });
 
@@ -122,8 +129,11 @@ function Register() {
         navigate("/login", {
           replace: true,
           state: {
+            prefillEmail: fullEmail,
             notice:
-              data?.message || "Account created successfully! Please sign in.",
+              typeof data?.message === "string"
+                ? data.message
+                : "Account created successfully! Please sign in.",
           },
         });
       }
@@ -134,17 +144,17 @@ function Register() {
     }
   }
 
-  const initials = getInitials(formData.fullName);
-
   return (
     <div className="register-page">
+      <Link to="/register" className="register-brand">
+        <Zap size={24} className="register-brand-bolt" />
+        <span>ZepMail</span>
+      </Link>
+
       <div className="register-card">
         <div className="register-heading">
-          <div className="register-icon">
-            <UserPlus size={26} />
-          </div>
-          <h1>Create Account</h1>
-          <p>Register your new @{DOMAIN} mailbox</p>
+          <h1>Create your mailbox</h1>
+          <p>Register your new @{DOMAIN} address in seconds</p>
         </div>
 
         <form onSubmit={handleSubmit}>
@@ -152,16 +162,16 @@ function Register() {
             <label
               htmlFor="profileImage"
               className="avatar-label"
-              aria-label="Upload profile picture"
+              aria-label="Upload photo"
             >
               {profileImage ? (
                 <img src={profileImage} alt="Profile Preview" />
               ) : (
-                <span>{initials || "U"}</span>
+                <>
+                  <Camera size={20} />
+                  <span>Upload photo</span>
+                </>
               )}
-              <div className="camera-icon" aria-hidden="true">
-                <Camera size={16} />
-              </div>
             </label>
 
             <input
@@ -171,7 +181,9 @@ function Register() {
               onChange={handleImageChange}
               hidden
             />
-            <p>Upload profile picture (JPG only, max {MAX_IMAGE_SIZE_MB} MB)</p>
+            {profileFile && (
+              <p className="avatar-filename">{profileFile.name}</p>
+            )}
           </div>
 
           <div className="form-group">
@@ -189,7 +201,7 @@ function Register() {
           </div>
 
           <div className="form-group">
-            <label htmlFor="register-username">Email Address</label>
+            <label htmlFor="register-username">Mailbox Address</label>
             <div className="register-domain-group">
               <input
                 id="register-username"
@@ -205,55 +217,61 @@ function Register() {
             </div>
           </div>
 
-          <div className="form-group">
-            <label htmlFor="register-password">Password</label>
-            <div className="password-field">
-              <input
-                id="register-password"
-                type={showPassword ? "text" : "password"}
-                name="password"
-                placeholder="Create a password"
-                autoComplete="new-password"
-                value={formData.password}
-                onChange={handleChange}
-                required
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="eye-button"
-                aria-label={showPassword ? "Hide password" : "Show password"}
-              >
-                {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
-              </button>
+          <div className="register-two-col">
+            <div className="form-group">
+              <label htmlFor="register-password">Password</label>
+              <div className="password-field">
+                <input
+                  id="register-password"
+                  type={showPassword ? "text" : "password"}
+                  name="password"
+                  placeholder="8+ characters"
+                  autoComplete="new-password"
+                  value={formData.password}
+                  onChange={handleChange}
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="eye-button"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
             </div>
-          </div>
 
-          <div className="form-group">
-            <label htmlFor="register-confirm-password">Confirm Password</label>
-            <div className="password-field">
-              <input
-                id="register-confirm-password"
-                type={showConfirmPassword ? "text" : "password"}
-                name="confirmPassword"
-                placeholder="Confirm your password"
-                autoComplete="new-password"
-                value={formData.confirmPassword}
-                onChange={handleChange}
-                required
-              />
-              <button
-                type="button"
-                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                className="eye-button"
-                aria-label={
-                  showConfirmPassword
-                    ? "Hide confirm password"
-                    : "Show confirm password"
-                }
-              >
-                {showConfirmPassword ? <EyeOff size={19} /> : <Eye size={19} />}
-              </button>
+            <div className="form-group">
+              <label htmlFor="register-confirm-password">Confirm Password</label>
+              <div className="password-field">
+                <input
+                  id="register-confirm-password"
+                  type={showConfirmPassword ? "text" : "password"}
+                  name="confirmPassword"
+                  placeholder="Confirm password"
+                  autoComplete="new-password"
+                  value={formData.confirmPassword}
+                  onChange={handleChange}
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                  className="eye-button"
+                  aria-label={
+                    showConfirmPassword
+                      ? "Hide confirm password"
+                      : "Show confirm password"
+                  }
+                >
+                  {showConfirmPassword ? (
+                    <EyeOff size={17} />
+                  ) : (
+                    <Eye size={17} />
+                  )}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -269,8 +287,23 @@ function Register() {
         </form>
 
         <div className="login-link">
-          Already have an account? <Link to="/login">Login</Link>
+          Already have an account? <Link to="/login">Sign in</Link>
         </div>
+
+        <div className="register-features">
+          {FEATURES.map((item) => (
+            <div key={item} className="register-feature-item">
+              <span className="register-feature-check" aria-hidden="true">
+                <Check size={11} />
+              </span>
+              <span>{item}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="register-credit">
+        Composition by <Link to="/login">ZepMail</Link>
       </div>
     </div>
   );

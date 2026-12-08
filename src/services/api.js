@@ -150,11 +150,21 @@ export function loginUserApi(email, password) {
 }
 
 /** Register a new user account with optional JPG profile image. */
-export function registerUserApi({ fullName, email, password, profileFile }) {
+
+export function registerUserApi({
+  fullName,
+  email,
+  password,
+  confirmPassword,
+  profileFile,
+}) {
   const payload = new FormData();
-  payload.append("fullName", fullName);
+
+  payload.append("username", fullName);
   payload.append("email", email);
   payload.append("password", password);
+  payload.append("confirmPassword", confirmPassword);
+
   if (profileFile) {
     payload.append("profileImage", profileFile);
   }
@@ -165,6 +175,7 @@ export function registerUserApi({ fullName, email, password, profileFile }) {
     fallbackError: "Registration failed.",
   });
 }
+
 
 /** Request a password reset email/flow for a ZepMail account. */
 export function forgotPasswordApi(email) {

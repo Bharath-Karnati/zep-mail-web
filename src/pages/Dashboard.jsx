@@ -105,55 +105,57 @@ function Dashboard() {
   }, [navigate]);
 
   async function handleImage(e, type) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
+  const file = e.target.files?.[0];
+  e.target.value = "";
 
-    setError("");
-    setNotice("");
+  if (!file) return;
 
-    const validation = validateJpgImage(file, MAX_IMAGE_SIZE_MB);
-    if (!validation.valid) {
-      setError(validation.error);
+  setError("");
+  setNotice("");
+
+  const validation = validateJpgImage(file, MAX_IMAGE_SIZE_MB);
+
+  if (!validation.valid) {
+    setError(validation.error);
+    return;
+  }
+
+  setUploadingType(type);
+
+  try {
+    // 1. Upload the selected image to Spring Boot.
+    if (type === "profile") {
+      await uploadProfileImageApi(file);
+    } else {
+      await uploadCoverImageApi(file);
+    }
+
+    // 2. Fetch the latest profile from the backend.
+    const latestData = await getCurrentUserApi();
+
+    // 3. Update the React state and session storage.
+    const syncedUser = extractUserProfile(latestData, user);
+
+    saveUserProfile(syncedUser);
+    setUser(syncedUser);
+
+    setNotice(
+      type === "profile"
+        ? "Profile picture updated successfully."
+        : "Cover photo updated successfully."
+    );
+  } catch (err) {
+    if (err.status === 401) {
+      clearAuthSession();
+      navigate("/login", { replace: true });
       return;
     }
 
-    setUploadingType(type);
-    try {
-      const data =
-        type === "profile"
-          ? await uploadProfileImageApi(file)
-          : await uploadCoverImageApi(file);
-
-      const extracted = extractUserProfile(data);
-      const uploadedUrl =
-        type === "profile" ? extracted.image : extracted.cover;
-      const finalImage = uploadedUrl || (await readFileAsDataUrl(file));
-
-      const nextUser = {
-        ...user,
-        ...(type === "profile"
-          ? { image: finalImage }
-          : { cover: finalImage }),
-      };
-      saveUserProfile(nextUser);
-      setUser(nextUser);
-      setNotice(
-        type === "profile"
-          ? "Profile picture updated."
-          : "Cover photo updated."
-      );
-    } catch (err) {
-      if (err.status === 401) {
-        clearAuthSession();
-        navigate("/login", { replace: true });
-        return;
-      }
-      setError(err.message || "Failed to upload image.");
-    } finally {
-      setUploadingType(null);
-    }
+    setError(err.message || "Failed to upload image.");
+  } finally {
+    setUploadingType(null);
   }
+}
 
   function handleStartEdit() {
     setError("");
